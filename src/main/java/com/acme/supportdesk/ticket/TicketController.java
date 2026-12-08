@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.acme.supportdesk.ticket.dto.AssignRequest;
 import com.acme.supportdesk.ticket.dto.CreateTicketRequest;
+import com.acme.supportdesk.ticket.dto.OverdueTicketResponse;
 import com.acme.supportdesk.ticket.dto.StatusUpdateRequest;
 import com.acme.supportdesk.ticket.dto.TicketResponse;
 
@@ -35,6 +36,12 @@ public class TicketController {
     @GetMapping
     public List<TicketResponse> list(@RequestParam(required = false) TicketStatus status) {
         return ticketService.list(status);
+    }
+
+    /** GET /api/tickets/overdue */
+    @GetMapping("/overdue")
+    public List<OverdueTicketResponse> overdue() {
+        return ticketService.listOverdue();
     }
 
     @GetMapping("/{id}")

@@ -1,10 +1,13 @@
 package com.acme.supportdesk.ticket;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Duration;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,5 +78,31 @@ class TicketControllerTest {
         mvc.perform(get("/api/tickets").param("status", "CLOSED"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void overdueReturns200WithAnEmptyListWhenNothingIsOverdue() throws Exception {
+        mvc.perform(get("/api/tickets/overdue"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void overdueListsABreachedTicketWithExactlyTheSevenFields() throws Exception {
+        mvc.perform(post("/api/tickets").contentType(MediaType.APPLICATION_JSON).content(NEW_TICKET));
+        clock.advance(Duration.ofHours(5));
+
+        mvc.perform(get("/api/tickets/overdue"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].length()").value(7))
+                .andExpect(jsonPath("$[0].id").isNumber())
+                .andExpect(jsonPath("$[0].title").value("Export is slow"))
+                .andExpect(jsonPath("$[0].priority").value("P1"))
+                .andExpect(jsonPath("$[0].status").value("OPEN"))
+                .andExpect(jsonPath("$[0].assigneeName").value(nullValue()))
+                .andExpect(jsonPath("$[0].slaDeadline").value("2026-11-02T13:00:00Z"))
+                .andExpect(jsonPath("$[0].hoursOverdue").value(1));
     }
 }

@@ -1,6 +1,9 @@
 package com.acme.supportdesk.ticket;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
@@ -12,6 +15,7 @@ import com.acme.supportdesk.common.BusinessRuleException;
 import com.acme.supportdesk.common.NotFoundException;
 import com.acme.supportdesk.sla.SlaPolicy;
 import com.acme.supportdesk.ticket.dto.CreateTicketRequest;
+import com.acme.supportdesk.ticket.dto.OverdueTicketResponse;
 import com.acme.supportdesk.ticket.dto.TicketResponse;
 
 /**
@@ -21,6 +25,12 @@ import com.acme.supportdesk.ticket.dto.TicketResponse;
 @Service
 @Transactional
 public class TicketService {
+
+    /** Largest whole-hours overdue first; ties go to the earlier deadline, then the lower id. */
+    private static final Comparator<OverdueTicketResponse> MOST_OVERDUE_FIRST =
+            Comparator.comparingLong(OverdueTicketResponse::hoursOverdue).reversed()
+                    .thenComparing(OverdueTicketResponse::slaDeadline)
+                    .thenComparing(OverdueTicketResponse::id);
 
     private final TicketRepository tickets;
     private final AgentRepository agents;
@@ -40,6 +50,17 @@ public class TicketService {
                 ? tickets.findAll()
                 : tickets.findByStatusOrderByCreatedAtAsc(status);
         return found.stream().map(this::toResponse).toList();
+    }
+
+    /** Active tickets whose SLA deadline has passed, most overdue first. */
+    @Transactional(readOnly = true)
+    public List<OverdueTicketResponse> listOverdue() {
+        Instant now = clock.instant();
+        return tickets.findByStatusInOrderByCreatedAtAsc(TicketStatus.ACTIVE).stream()
+                .filter(ticket -> now.isAfter(deadlineOf(ticket)))
+                .map(ticket -> toOverdueResponse(ticket, now))
+                .sorted(MOST_OVERDUE_FIRST)
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -79,5 +100,14 @@ public class TicketService {
 
     private TicketResponse toResponse(Ticket ticket) {
         return TicketResponse.from(ticket, slaPolicy.deadlineFor(ticket.getPriority(), ticket.getCreatedAt()));
+    }
+
+    private Instant deadlineOf(Ticket ticket) {
+        return slaPolicy.deadlineFor(ticket.getPriority(), ticket.getCreatedAt());
+    }
+
+    private OverdueTicketResponse toOverdueResponse(Ticket ticket, Instant now) {
+        Instant deadline = deadlineOf(ticket);
+        return OverdueTicketResponse.from(ticket, deadline, Duration.between(deadline, now).toHours());
     }
 }
